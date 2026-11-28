@@ -1,0 +1,24 @@
+{
+  "name": "grokbot",
+  "version": "26.11.28-1",
+  "entry": "./index.ts",
+  "sdk": "^1.0.0",
+  "description": "Grok Bot desktop app from the terminal — status, agents, send, read, chat over the app's local CDP port",
+  "author": "nat-build-with-oracle",
+  "capabilities": [
+    "fs:read",
+    "fs:write",
+    "net:loopback"
+  ],
+  "cli": {
+    "command": "grokbot",
+    "aliases": [
+      "gb"
+    ],
+    "help": "maw grokbot <status|agents|open|send|read|chat|launch> — text chat with Grok Bot agents"
+  },
+  "weight": 50,
+  "runtime": "bun-dev",
+  "license": "MIT",
+  "schemaVersion": 1
+}
