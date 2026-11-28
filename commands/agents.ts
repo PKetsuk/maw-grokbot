@@ -19,8 +19,11 @@ export async function run(log: (s: string) => void, _args: string[]) {
     const names = rows
       .filter((r): r is AgentRow => typeof r === "object" && r !== null && typeof r.name === "string")
       .map(r => r.name as string);
-    if (!names.length) throw new Error("no agent rows found — Grok Bot UI changed?");
-    for (const name of names) log(`${name === active ? "●" : " "} ${name}`);
+    // the open conversation can be missing from the roster rows (or its row
+    // flag wrong); the chat header is the source of truth — prepend it then
+    const list = active && !names.includes(active) ? [active, ...names] : names;
+    if (!list.length) throw new Error("no agent rows found — Grok Bot UI changed?");
+    for (const name of list) log(`${name === active ? "●" : " "} ${name}`);
   } finally {
     cdp.close();
   }

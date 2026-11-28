@@ -7,13 +7,16 @@
  *   send       button[aria-label="Send message"]
  *   transcript .sand-virtual-transcript__row.sand-transcript-row
  *   text       .sand-message-prose
- *   sidebar    aside/nav buttons whose text ends with "Bot"
+ *   roster     .sand-agents-list__list [data-agent-id], name = first comma
+ *              part of aria-label ("Relic5, Unread activity") — role/aria
+ *              attrs come and go with app state, so never key on them
  */
 
 const COMPOSER = ".ProseMirror.sand-prompt-field";
 const SEND_BTN = 'button[aria-label="Send message"]';
 const ROW = ".sand-transcript-row";
 
+const ROSTER_ROW = ".sand-agents-list__list [data-agent-id]";
 /** active agent name from the chat header */
 export const activeAgentExpr = `(() => {
   for (const sel of ['[class*="agentName"]', 'h1', 'h2', '[class*="title"]']) {
@@ -25,26 +28,30 @@ export const activeAgentExpr = `(() => {
   return null;
 })()`;
 
-/** sidebar agent buttons, active one marked (listbox of role=option buttons) */
+/** roster rows, active one marked (row flag unreliable — header wins in consumers) */
 export const agentsExpr = `(() => {
+  const nameOf = (b) => {
+    const label = b.getAttribute("aria-label") || b.textContent.trim();
+    return label.split(",")[0].trim();
+  };
   const seen = new Map();
-  for (const b of document.querySelectorAll('[role="listbox"] [role="option"]')) {
-    const txt = b.textContent.trim();
-    if (!txt.endsWith("Bot") || txt.length > 60) continue;
-    const name = txt.slice(0, -3);
-    const active = b.getAttribute("aria-selected") === "true";
-    if (!seen.has(name)) seen.set(name, active);
+  for (const b of document.querySelectorAll(${JSON.stringify(ROSTER_ROW)})) {
+    const name = nameOf(b);
+    if (!name || name.length > 60) continue;
+    if (!seen.has(name)) seen.set(name, b.getAttribute("aria-selected") === "true");
   }
   return [...seen].map(([name, active]) => ({ name, active }));
 })()`;
 
-/** click the sidebar row of `name` (prefix match); returns true when clicked */
+/** click the roster row of `name` (prefix match); returns true when clicked */
 export const openExpr = (name: string) => `(() => {
-  const want = ${JSON.stringify(name.toLowerCase())};
-  const rows = [...document.querySelectorAll('[role="listbox"] [role="option"]')]
-    .filter(b => b.textContent.trim().endsWith("Bot"));
-  const row = rows.find(b => b.textContent.trim().slice(0, -3).toLowerCase().startsWith(want));
-  if (!row) return { clicked: false, known: [...new Set(rows.map(b => b.textContent.trim().slice(0, -3)))] };
+  const nameOf = (b) => {
+    const label = b.getAttribute("aria-label") || b.textContent.trim();
+    return label.split(",")[0].trim();
+  };
+  const rows = [...document.querySelectorAll(${JSON.stringify(ROSTER_ROW)})];
+  const row = rows.find(b => nameOf(b).toLowerCase().startsWith(${JSON.stringify(name.toLowerCase())}));
+  if (!row) return { clicked: false, known: [...new Set(rows.map(nameOf))] };
   row.click();
   return { clicked: true };
 })()`;
