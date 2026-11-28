@@ -29,6 +29,8 @@ maw grokbot send <text...>          send one message to the active agent
 maw grokbot read [--limit N]        transcript of the active conversation
 maw grokbot chat <text...>          send, wait for the agent's reply, print it
                                     [--timeout S] default 180
+maw grokbot tui                    interactive chat: agents · transcript · composer
+                                    (polls every 1.5s; tab pane · ↵ send/open · ctrl+c quit)
 ```
 
 One round trip:
@@ -38,6 +40,23 @@ maw grokbot launch --restart
 maw grokbot open Relic5
 maw grokbot chat "what's on the board today?"
 ```
+
+## TUI
+
+`maw grokbot tui` is the same chat in one screen: agents on the left, the
+transcript on the right, a one-line composer below. It polls the app every
+1.5s, so replies stream in.
+
+- tab / esc — switch between the agent list and the composer
+- ↑/↓ then ↵ — open a conversation (j/k also move; q quits)
+- ↵ in the composer — send; the text comes back if the send is refused
+- pgup/pgdn, ↑/↓ in the composer — scroll the transcript; reaching the bottom follows again
+- ctrl+u / ctrl+w — clear the composer / delete the word left of the cursor
+- ctrl+l — repaint; ctrl+c — quit
+
+The transcript shows the rows Grok Bot has rendered (it virtualizes long
+conversations), the same rows `read` prints. A send is refused while the app's
+own composer holds a draft.
 
 ## Environment
 
