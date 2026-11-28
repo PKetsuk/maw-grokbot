@@ -19,6 +19,19 @@ const ROW = ".sand-transcript-row";
 const ROSTER_ROW = ".sand-agents-list__list [data-agent-id]";
 /** active agent name from the chat header */
 export const activeAgentExpr = `(() => {
+  // the chat panel's own header: scope from the details button upward
+  const panel = [...document.querySelectorAll("button")]
+    .find(b => b.getAttribute("aria-label") === "View conversation details");
+  if (panel) {
+    let scope = panel.closest("div");
+    for (let i = 0; i < 4 && scope; i++) {
+      for (const el of scope.querySelectorAll("h1,h2,h3,[class*=title],[class*=name]")) {
+        const t = el.textContent.trim();
+        if (t && t.length <= 80 && !/grok bot/i.test(t)) return t;
+      }
+      scope = scope.parentElement;
+    }
+  }
   for (const sel of ['[class*="agentName"]', 'h1', 'h2', '[class*="title"]']) {
     for (const el of document.querySelectorAll(sel)) {
       const t = el.textContent.trim();

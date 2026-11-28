@@ -57,6 +57,7 @@ export async function pageTarget(): Promise<PageTarget> {
 interface EvalResult {
   result?: {
     result?: { value?: unknown };
+    data?: unknown;
     exceptionDetails?: { exception?: { description?: unknown }; text?: unknown };
   };
 }
@@ -137,6 +138,15 @@ export class Cdp {
     await this.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     await this.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
     await this.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+
+  /** PNG screenshot of the current viewport, base64-encoded. */
+  async shot(): Promise<string> {
+    const raw = await this.call("Page.captureScreenshot", { format: "png" });
+    if (!isEvalResult(raw) || raw.result === undefined) throw new Error("unexpected screenshot envelope");
+    const data = raw.result.data;
+    if (typeof data !== "string") throw new Error("screenshot missing base64 data");
+    return data;
   }
 
   close() {
