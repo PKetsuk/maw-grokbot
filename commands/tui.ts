@@ -1,8 +1,9 @@
 /**
  * maw grokbot tui — read and write Grok Bot conversations in the terminal:
  * agent list on the left, transcript on the right, a one-line composer below.
- * Polls the app over CDP (lib/dom.ts expressions only) and sends through the
- * same composer + send button the other commands use.
+ * Polls the app over CDP (lib/dom.ts expressions only), sends through the
+ * same composer + send button as the other commands and opens conversations
+ * with a trusted click like `open` (in-page synthetic clicks are ignored).
  *
  *   tab        agents ↔ composer (esc: back to agents)
  *   ↑/↓ ↵      move / open a conversation        q  quit (agents pane)
@@ -12,7 +13,7 @@
  */
 import type { CommandMeta, Log } from "../lib/command-types";
 import { Cdp } from "../lib/cdp";
-import { activeAgentExpr, agentsExpr, draftExpr, openExpr, readExpr, sendExpr } from "../lib/dom";
+import { activeAgentExpr, agentsExpr, draftExpr, readExpr, rowCenterExpr, sendExpr } from "../lib/dom";
 import { type Key, type RawScreen, cellWidth, clusters, openScreen, pad, stringWidth, truncate, wrap } from "../lib/tui";
 
 export const meta: CommandMeta = {
@@ -35,7 +36,7 @@ const RESET = "\x1b[0m";
 interface Agent { name: string; active: boolean }
 interface Msg { you: boolean; text: string }
 interface SendResult { sent?: unknown; reason?: unknown }
-interface ClickResult { clicked?: unknown }
+interface RowCenter { found?: unknown; x?: unknown; y?: unknown }
 
 export interface State {
   agents: Agent[];
@@ -358,10 +359,22 @@ export async function run(_log: Log, _args: string[]): Promise<void> {
   }
 
   async function open(name: string) {
-    const res = await cdp.ev<unknown>(openExpr(name));
-    if (typeof res !== "object" || res === null || (res as ClickResult).clicked !== true) throw new Error(`could not open ${name}`);
-    await Bun.sleep(500); // the app swaps the conversation
-    await refresh();
+    const want = name.toLowerCase();
+    for (let attempt = 0; attempt < 3; attempt++) { // the roster reorders after a switch: re-derive the row each time
+      const res = await cdp.ev<unknown>(rowCenterExpr(name));
+      if (typeof res !== "object" || res === null) throw new Error(`could not open ${name}`);
+      const row = res as RowCenter;
+      if (row.found !== true) throw new Error(`no roster agent matches "${name}"`);
+      if (typeof row.x !== "number" || typeof row.y !== "number") throw new Error(`could not open ${name}: no row coordinates`);
+      await cdp.clickAt(row.x, row.y);
+      await Bun.sleep(900); // the app swaps the conversation
+      const active = await cdp.ev<string | null>(activeAgentExpr);
+      if (active?.toLowerCase().startsWith(want)) {
+        await refresh();
+        return;
+      }
+    }
+    throw new Error(`click did not switch to ${name}`);
   }
 
   async function act(fx: Exclude<Effect, { kind: "quit" }>) {
