@@ -28,7 +28,7 @@ maw grokbot open <name>             switch conversation (prefix match)
 maw grokbot send <text...>          send one message to the active agent
 maw grokbot read [--limit N]        transcript of the active conversation
 maw grokbot chat <text...>          send, wait for the agent's reply, print it
-                                    [--timeout S] default 180
+                                    [--timeout S] default 180 · progress on stderr
 maw grokbot tui                    interactive chat: agents · transcript · composer
                                     (polls every 1.5s; tab pane · ↵ send/open · ctrl+c quit)
 ```
@@ -40,6 +40,24 @@ maw grokbot launch --restart
 maw grokbot open Relic5
 maw grokbot chat "what's on the board today?"
 ```
+
+## Send feedback
+
+`chat` reports its stages on stderr, so stdout carries the reply alone. The
+`tui` shows the same states on its status line after a send.
+
+```
+sent ✓ (row 6)                     the message is in the transcript
+waiting 15s…                       every 15 s while the reply is not finished
+reply ✓ in 42s                     then the reply, on stdout
+STALLED: no reply in 240s (last row: bot Searching relic5 for …)   exit code 2
+```
+
+The reply is found from the text of the message that was sent, never from a row
+count: the app keeps only a few transcript rows mounted, and a bot turn can be
+several rows (status notes, then the answer). The answer is the last bot row
+after our message, once nothing is streaming and it has stood still for two
+polls. `lib/reply.ts` holds that logic.
 
 ## TUI
 
@@ -57,6 +75,9 @@ transcript on the right, a one-line composer below. It polls the app every
 The transcript shows the rows Grok Bot has rendered (it virtualizes long
 conversations), the same rows `read` prints. A send is refused while the app's
 own composer holds a draft.
+
+While a reply is pending the status line reads `sent ✓ (row N) · waiting Ns…`,
+then `reply ✓ in Ns` or `STALLED: no reply in Ns (last row: …)` after 180s.
 
 ## Environment
 

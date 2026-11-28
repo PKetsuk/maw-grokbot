@@ -87,8 +87,9 @@ export default async function handler(ctx: { source?: string; args?: unknown; wr
   }
 
   try {
-    await mod.run(log, args);
-    return done(true);
+    // a command that returns a number has already reported its own failure
+    const code = await mod.run(log, args);
+    return typeof code === "number" ? done(code === 0, code) : done(true);
   } catch (e) {
     log(`error: ${e instanceof Error ? e.message : String(e)}`);
     return done(false);

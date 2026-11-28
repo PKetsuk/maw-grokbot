@@ -15,4 +15,5 @@ export interface CommandMeta {
   treeLines?: string[];
 }
 
-export type CommandRun = (log: Log, args: string[]) => Promise<void>;
+/** Returns a non-zero exit code when the command has already reported its own failure. */
+export type CommandRun = (log: Log, args: string[]) => Promise<void | number>;

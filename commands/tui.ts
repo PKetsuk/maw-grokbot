@@ -15,6 +15,7 @@ import type { CommandMeta, Log } from "../lib/command-types";
 import { Cdp } from "../lib/cdp";
 import { activeAgentExpr, agentsExpr, draftExpr, readExpr, rowCenterExpr, sendExpr } from "../lib/dom";
 import { type Key, type RawScreen, cellWidth, clusters, openScreen, pad, stringWidth, truncate, wrap } from "../lib/tui";
+import { DEFAULT_TIMEOUT_S, ReplyWatch, busyExpr, stageLine } from "../lib/reply";
 
 export const meta: CommandMeta = {
   name: "tui",
@@ -56,6 +57,8 @@ export interface State {
   problemUntil: number;
   error: string | null; // CDP unreachable; cleared by the next good poll
   refreshedAt: number | null;
+  stage: string | null; // send progress on the status line: sent ✓ … · waiting Ns… · reply ✓ / STALLED
+  stageUntil: number;
 }
 
 export type Effect = { kind: "send"; text: string } | { kind: "open"; name: string } | { kind: "quit" };
@@ -67,7 +70,7 @@ export function newState(): State {
   return {
     agents: [], cursor: 0, focus: "agents", active: null, msgs: [], follow: true, anchor: 0, page: 10,
     input: "", pos: 0, busy: false, notice: null, noticeUntil: 0, problem: null, problemUntil: 0,
-    error: null, refreshedAt: null,
+    error: null, refreshedAt: null, stage: null, stageUntil: 0,
   };
 }
 
@@ -278,6 +281,7 @@ function statusRow(s: State, width: number): string {
     ? "↑↓ agent · ↵ open · tab compose · q quit"
     : "↵ send · tab agents · pgup/pgdn scroll · ^u clear · ^c quit";
   const left = s.error ? `⚠ ${s.error}`
+    : s.stage && s.stageUntil > now ? s.stage
     : s.problem && s.problemUntil > now ? s.problem
     : s.notice && s.noticeUntil > now ? s.notice
     : hints;
@@ -325,21 +329,49 @@ export async function run(_log: Log, _args: string[]): Promise<void> {
     ui.screen.draw(view(s, cols, rows));
   };
 
+  let watch: ReplyWatch | null = null; // the send whose reply we are waiting for
+  let sentLine = "";
+
   async function refresh() {
     try {
       const [activeRaw, agents, rows] = await Promise.all([
         cdp.ev<unknown>(activeAgentExpr), cdp.ev<unknown>(agentsExpr), cdp.ev<unknown>(readExpr),
       ]);
       const active = typeof activeRaw === "string" ? activeRaw : null;
+      const shown = s.active;
       apply(s, toAgents(agents, active), active, toMsgs(rows));
       s.error = null;
       s.refreshedAt = Date.now();
+      if (active !== shown) dropStage(); // the reply we were waiting for belongs to another conversation
+      else if (watch) await trackReply();
     } catch (e) {
       s.error = e instanceof Error ? e.message : String(e);
     }
   }
 
+  /** Feed the pending send's watcher: its stage is what the status line shows. */
+  async function trackReply() {
+    if (!watch) return;
+    let busy: boolean | null = null;
+    try { busy = await cdp.ev<boolean>(busyExpr); } catch { /* unknown: the text alone decides */ }
+    const st = watch.tick(Date.now(), { rows: s.msgs, busy });
+    if (st.kind === "sent") sentLine = stageLine(st);
+    if (st.kind === "waiting") s.stage = sentLine ? `${sentLine} · ${stageLine(st)}` : stageLine(st);
+    else if (st.kind === "reply" || st.kind === "stalled") {
+      s.stage = stageLine(st);
+      s.stageUntil = Date.now() + 30_000; // the outcome stays readable for a while
+      watch = null;
+    }
+  }
+
+  function dropStage() {
+    watch = null;
+    s.stage = null;
+    s.stageUntil = 0;
+  }
+
   async function send(text: string) {
+    const baseline = s.msgs;
     try {
       // sendExpr types into the app's composer: never mix our text with a draft typed there
       if (await cdp.ev<string | null>(draftExpr)) throw new Error("Grok Bot's composer holds a draft — send or clear it in the app first");
@@ -353,8 +385,10 @@ export async function run(_log: Log, _args: string[]): Promise<void> {
       throw e;
     }
     s.follow = true;
-    s.notice = `sent → ${s.active ?? "?"}`;
-    s.noticeUntil = Date.now() + 4000;
+    watch = new ReplyWatch(text, baseline, DEFAULT_TIMEOUT_S * 1000, Date.now());
+    sentLine = "";
+    s.stage = stageLine({ kind: "sending" });
+    s.stageUntil = Number.POSITIVE_INFINITY;
     await refresh();
   }
 
