@@ -24,9 +24,14 @@ function toRows(v: unknown): { you: boolean; text: string }[] {
 }
 
 export async function run(log: (s: string) => void, args: string[]) {
+  const rest = args.slice(1);
+  const drop = new Set<number>();
+  rest.forEach((a, i) => {
+    if (a === "--timeout" || (i > 0 && rest[i - 1] === "--timeout")) drop.add(i);
+  });
+  const text = rest.filter((_, i) => !drop.has(i)).join(" ").trim();
   const ti = args.indexOf("--timeout");
   const timeoutMs = (ti >= 0 && args[ti + 1] ? Number(args[ti + 1]) : 180) * 1000;
-  const text = args.slice(1).filter((a, i) => !(a === "--timeout" || (i > 0 && args[i - 1] === "--timeout"))).join(" ").trim();
   if (!text) throw new Error("usage: maw grokbot chat <text...> [--timeout S]");
 
   const cdp = await Cdp.connect();
