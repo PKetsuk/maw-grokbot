@@ -132,6 +132,13 @@ export class Cdp {
     return value;
   }
 
+  /** Trusted left click at viewport coordinates (Input domain). */
+  async clickAt(x: number, y: number): Promise<void> {
+    await this.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await this.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await this.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+
   close() {
     this.closed = true;
     try { this.ws.close(); } catch { /* already closed */ }

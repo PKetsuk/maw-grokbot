@@ -55,6 +55,24 @@ export const openExpr = (name: string) => `(() => {
   row.click();
   return { clicked: true };
 })()`;
+/**
+ * Center coordinates of the roster row for `name`, scrolled into view — for a
+ * trusted Input-domain click. In-page synthetic clicks (openExpr) do NOT
+ * switch conversations; real input events do (verified 2026-11-28).
+ */
+export const rowCenterExpr = (name: string) => `(() => {
+  const nameOf = (b) => {
+    const label = b.getAttribute("aria-label") || b.textContent.trim();
+    return label.split(",")[0].trim();
+  };
+  const rows = [...document.querySelectorAll(${JSON.stringify(ROSTER_ROW)})];
+  const row = rows.find(b => nameOf(b).toLowerCase().startsWith(${JSON.stringify(name.toLowerCase())}));
+  if (!row) return { found: false, known: [...new Set(rows.map(nameOf))] };
+  row.scrollIntoView({ block: "center" });
+  const r = row.getBoundingClientRect();
+  return { found: true, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+})()`;
+
 /** compose + send one message; returns what happened */
 export const sendExpr = (text: string) => `(async () => {
   const ed = document.querySelector(${JSON.stringify(COMPOSER)});
