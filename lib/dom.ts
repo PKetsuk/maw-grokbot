@@ -69,9 +69,11 @@ export const readExpr = `(() => {
   return [...document.querySelectorAll(${JSON.stringify(ROW)})].map(r => {
     const you = [...r.querySelectorAll("*")].some(el => el.children.length === 0 && el.textContent.trim() === "You");
     const prose = r.querySelector(".sand-message-prose");
+    if (!prose && !you) return null; // date separators, headers, load-more rows
     const text = (prose ?? r).textContent.trim();
+    if (!text || /^(today|yesterday)\\b.*\\d{1,2}:\\d{2}\\s*(am|pm)?$/i.test(text)) return null;
     return { you, text };
-  }).filter(r => r.text.length > 0);
+  }).filter(r => r !== null);
 })()`;
 
 /** composer draft text (empty string when clean) */
