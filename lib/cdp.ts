@@ -55,8 +55,10 @@ export async function pageTarget(): Promise<PageTarget> {
 }
 
 interface EvalResult {
-  result?: { value?: unknown };
-  exceptionDetails?: { exception?: { description?: unknown }; text?: unknown };
+  result?: {
+    result?: { value?: unknown };
+    exceptionDetails?: { exception?: { description?: unknown }; text?: unknown };
+  };
 }
 
 function isEvalResult(v: unknown): v is EvalResult {
@@ -119,13 +121,14 @@ export class Cdp {
   /** Evaluate an expression in the page; returns its JSON value. */
   async ev<T = unknown>(expression: string): Promise<T> {
     const raw = await this.call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (!isEvalResult(raw)) throw new Error("unexpected Runtime.evaluate envelope");
-    if (raw.exceptionDetails) {
-      const desc = raw.exceptionDetails.exception?.description ?? raw.exceptionDetails.text;
+    if (!isEvalResult(raw) || raw.result === undefined) throw new Error("unexpected Runtime.evaluate envelope");
+    if (raw.result.exceptionDetails) {
+      const d = raw.result.exceptionDetails;
+      const desc = d.exception?.description ?? d.text;
       throw new Error(`page error: ${String(desc).slice(0, 300)}`);
     }
     // generic boundary: CDP returns unknown JSON; the caller's T owns the shape
-    const value = raw.result?.value as T;
+    const value = raw.result.result?.value as T;
     return value;
   }
 

@@ -25,15 +25,14 @@ export const activeAgentExpr = `(() => {
   return null;
 })()`;
 
-/** sidebar agent buttons, active one marked */
+/** sidebar agent buttons, active one marked (listbox of role=option buttons) */
 export const agentsExpr = `(() => {
   const seen = new Map();
-  for (const b of document.querySelectorAll('aside button, nav button')) {
+  for (const b of document.querySelectorAll('[role="listbox"] [role="option"]')) {
     const txt = b.textContent.trim();
     if (!txt.endsWith("Bot") || txt.length > 60) continue;
     const name = txt.slice(0, -3);
-    const active = b.getAttribute("aria-current") === "true" ||
-                   /active|selected/i.test(b.className.toString());
+    const active = b.getAttribute("aria-selected") === "true";
     if (!seen.has(name)) seen.set(name, active);
   }
   return [...seen].map(([name, active]) => ({ name, active }));
@@ -42,14 +41,13 @@ export const agentsExpr = `(() => {
 /** click the sidebar row of `name` (prefix match); returns true when clicked */
 export const openExpr = (name: string) => `(() => {
   const want = ${JSON.stringify(name.toLowerCase())};
-  const rows = [...document.querySelectorAll('aside button, nav button')]
+  const rows = [...document.querySelectorAll('[role="listbox"] [role="option"]')]
     .filter(b => b.textContent.trim().endsWith("Bot"));
   const row = rows.find(b => b.textContent.trim().slice(0, -3).toLowerCase().startsWith(want));
   if (!row) return { clicked: false, known: [...new Set(rows.map(b => b.textContent.trim().slice(0, -3)))] };
   row.click();
   return { clicked: true };
 })()`;
-
 /** compose + send one message; returns what happened */
 export const sendExpr = (text: string) => `(() => {
   const ed = document.querySelector(${JSON.stringify(COMPOSER)});
@@ -57,7 +55,6 @@ export const sendExpr = (text: string) => `(() => {
   ed.focus();
   document.execCommand("insertText", false, ${JSON.stringify(text)});
   const btn = document.querySelector(${JSON.stringify(SEND_BTN)});
-  if (!btn) return { sent: false, reason: "send button not found (text left as draft)" };
   if (btn.disabled || btn.getAttribute("aria-disabled") === "true")
     return { sent: false, reason: "send button disabled (text left as draft)" };
   btn.click();
