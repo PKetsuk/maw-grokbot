@@ -55,6 +55,7 @@ export const sendExpr = (text: string) => `(() => {
   ed.focus();
   document.execCommand("insertText", false, ${JSON.stringify(text)});
   const btn = document.querySelector(${JSON.stringify(SEND_BTN)});
+  if (!btn) return { sent: false, reason: "send button not found (text left as draft)" };
   if (btn.disabled || btn.getAttribute("aria-disabled") === "true")
     return { sent: false, reason: "send button disabled (text left as draft)" };
   btn.click();
