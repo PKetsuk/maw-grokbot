@@ -49,16 +49,27 @@ export const openExpr = (name: string) => `(() => {
   return { clicked: true };
 })()`;
 /** compose + send one message; returns what happened */
-export const sendExpr = (text: string) => `(() => {
+export const sendExpr = (text: string) => `(async () => {
   const ed = document.querySelector(${JSON.stringify(COMPOSER)});
   if (!ed) return { sent: false, reason: "composer not found" };
   ed.focus();
   document.execCommand("insertText", false, ${JSON.stringify(text)});
-  const btn = document.querySelector(${JSON.stringify(SEND_BTN)});
+  // the send button renders a React tick after the input event — wait for it
+  const btn = await new Promise((resolve) => {
+    const t0 = Date.now();
+    const look = () => {
+      const b = document.querySelector(${JSON.stringify(SEND_BTN)});
+      if (b) return resolve(b);
+      if (Date.now() - t0 > 3000) return resolve(null);
+      setTimeout(look, 100);
+    };
+    look();
+  });
   if (!btn) return { sent: false, reason: "send button not found (text left as draft)" };
   if (btn.disabled || btn.getAttribute("aria-disabled") === "true")
     return { sent: false, reason: "send button disabled (text left as draft)" };
   btn.click();
+  await new Promise((r) => setTimeout(r, 150));
   return { sent: ed.textContent.trim() === "" };
 })()`;
 
