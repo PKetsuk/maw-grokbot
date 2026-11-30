@@ -18,66 +18,10 @@ function paintIcons(root = document) {
 }
 paintIcons();
 
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const { esc, md } = window.deskMd;
 const hue = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
 const initial = (name) => ([...name.trim()][0] || "?").toUpperCase();
 const badge = (name, sm = false) => `<span class="mono-badge${sm ? " sm" : ""}" style="--h:${hue(name)}">${esc(initial(name))}</span>`;
-
-/* ── tiny markdown: what the app's prose really contains ── */
-function inline(s) {
-  let out = esc(s);
-  out = out.replace(/`([^`\n]+)`/g, "<code>$1</code>");
-  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-  return out;
-}
-function md(src) {
-  const lines = src.replace(/\r/g, "").split("\n");
-  let html = "";
-  let i = 0;
-  const para = [];
-  const flush = () => { if (para.length) { html += `<p>${para.map(inline).join("<br>")}</p>`; para.length = 0; } };
-  while (i < lines.length) {
-    const line = lines[i];
-    if (/^\s*```/.test(line)) {
-      flush();
-      const code = [];
-      i++;
-      while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
-      i++;
-      html += `<pre><code>${esc(code.join("\n"))}</code></pre>`;
-      continue;
-    }
-    if (!line.trim()) { flush(); i++; continue; }
-    const h = /^#{1,4}\s+(.*)/.exec(line);
-    if (h) { flush(); html += `<p class="h">${inline(h[1])}</p>`; i++; continue; }
-    if (line.includes("\t")) { // innerText renders table cells tab-separated
-      flush();
-      const rows = [];
-      while (i < lines.length && lines[i].includes("\t")) rows.push(lines[i++].split("\t"));
-      html += `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c.trim())}</td>`).join("")}</tr>`).join("")}</table>`;
-      continue;
-    }
-    const li = /^\s*([-*•]|\d+[.)])\s+(.*)/.exec(line);
-    if (li) {
-      flush();
-      const ordered = /\d/.test(li[1]);
-      const items = [];
-      while (i < lines.length) {
-        const m = /^\s*([-*•]|\d+[.)])\s+(.*)/.exec(lines[i]);
-        if (!m || /\d/.test(m[1]) !== ordered) break;
-        items.push(m[2]);
-        i++;
-      }
-      html += `<${ordered ? "ol" : "ul"}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${ordered ? "ol" : "ul"}>`;
-      continue;
-    }
-    para.push(line);
-    i++;
-  }
-  flush();
-  return html;
-}
 
 /* ── state ───────────────────────────────────────────── */
 let snap = null;
