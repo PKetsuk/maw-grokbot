@@ -8,6 +8,7 @@
  */
 import { Cdp, cdpEndpoint } from "./cdp";
 import { activeAgentExpr, agentsExpr, draftExpr, readExpr, rowCenterExpr, sendExpr } from "./dom";
+import { proseToMd } from "./prose";
 import { DEFAULT_TIMEOUT_S, ReplyWatch, busyExpr, type ReplyRow, type ReplyStage } from "./reply";
 
 export interface DeskAgent { name: string; active: boolean }
@@ -37,6 +38,7 @@ export interface Snapshot {
 
 /** Page expression: transcript rows with `text` (textContent) and `pretty` (innerText, block breaks kept). */
 export const deskReadExpr = `(() => {
+  const toMd = ${proseToMd.toString()};
   const clean = (s) => s.replace(/[ \\t]+\\n/g, "\\n").replace(/\\n{3,}/g, "\\n\\n").trim();
   return [...document.querySelectorAll(".sand-transcript-row")].map(r => {
     const you = [...r.querySelectorAll("*")].some(el => el.children.length === 0 && el.textContent.trim() === "You");
@@ -44,7 +46,7 @@ export const deskReadExpr = `(() => {
     if (!prose && !you) return null;
     const text = (prose ?? r).textContent.trim();
     if (!text || /^(today|yesterday)\\b.*\\d{1,2}:\\d{2}\\s*(am|pm)?$/i.test(text)) return null;
-    const pretty = prose ? clean(prose.innerText || text) : text.replace(/^You\\s*You\\s*/i, "").replace(/\\d{1,2}:\\d{2}\\s*(AM|PM)?$/i, "").trim();
+    const pretty = prose ? clean(toMd(prose) || prose.innerText || text) : text.replace(/^You\\s*You\\s*/i, "").replace(/\\d{1,2}:\\d{2}\\s*(AM|PM)?$/i, "").trim();
     return { you, text, pretty: pretty || text };
   }).filter(r => r !== null);
 })()`;
@@ -235,9 +237,12 @@ export class Session {
           if (row.found !== true) throw new Error(`no roster agent matches "${name}"`);
           if (typeof row.x !== "number" || typeof row.y !== "number") throw new Error(`could not open ${name}`);
           await cdp.clickAt(row.x, row.y);
-          await Bun.sleep(900);
-          const active = await cdp.ev<string | null>(activeAgentExpr);
-          if (active?.toLowerCase().startsWith(want)) return;
+          // the app swaps the conversation within a few frames: poll for it instead of sleeping a fixed second
+          for (let wait = 0; wait < 30; wait++) {
+            await Bun.sleep(100);
+            const active = await cdp.ev<string | null>(activeAgentExpr);
+            if (active?.toLowerCase().startsWith(want)) return;
+          }
         }
         throw new Error(`click did not switch to ${name}`);
       } finally {
