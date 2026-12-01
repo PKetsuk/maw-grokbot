@@ -114,12 +114,14 @@ export class Cdp {
     const id = ++this.nextId;
     this.pending.set(id, { resolve, reject });
     this.ws.send(JSON.stringify({ id, method, params }));
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (this.pending.has(id)) {
         this.pending.delete(id);
         reject(new Error(`CDP call timeout: ${method}`));
       }
     }, 15_000);
+    // an armed timer keeps Bun's event loop alive: without this every command lingered 15 s after its last call
+    promise.then(() => clearTimeout(timer), () => clearTimeout(timer));
     return promise;
   }
 
