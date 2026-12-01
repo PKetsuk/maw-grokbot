@@ -6,6 +6,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit --strict --target esnext --module esnext --moduleResolution bundler --types bun-types index.ts commands/*.ts lib/*.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "check": "bun run typecheck && bun test"
   }
 }
