@@ -1,6 +1,6 @@
 /** maw grokbot launch — (re)start the app with the CDP port open. */
 import { spawn } from "node:child_process";
-import { Cdp, appPath, appProcess, cdpEndpoint, cdpPort, pageTarget } from "../lib/cdp";
+import { Cdp, appBinary, appPath, appProcess, cdpEndpoint, cdpPort, pageTarget } from "../lib/cdp";
 import type { CommandMeta } from "../lib/command-types";
 
 export const meta: CommandMeta = {
@@ -36,7 +36,9 @@ export async function run(log: (s: string) => void, args: string[]) {
 
   if (restart && proc.running) {
     log(`quitting Grok Bot (pid ${proc.pid})…`);
-    spawn("osascript", ["-e", 'quit app "Grok Bot"'], { stdio: "ignore" });
+    // macOS: ask the app to quit politely; Linux has no osascript — SIGTERM makes Electron quit normally
+    if (process.platform === "darwin") spawn("osascript", ["-e", 'quit app "Grok Bot"'], { stdio: "ignore" });
+    else if (proc.pid) process.kill(proc.pid, "SIGTERM");
     for (let i = 0; i < 20; i++) {
       const p = await appProcess();
       if (!p.running) break;
@@ -45,7 +47,7 @@ export async function run(log: (s: string) => void, args: string[]) {
   }
 
   log(`starting ${appPath()} with --remote-debugging-port=${cdpPort()}…`);
-  const child = spawn(`${appPath()}/Contents/MacOS/Grok Bot`, [`--remote-debugging-port=${cdpPort()}`], {
+  const child = spawn(appBinary(), [`--remote-debugging-port=${cdpPort()}`], {
     detached: true,
     stdio: "ignore",
   });
