@@ -107,7 +107,13 @@ export class ReplyWatch {
     if (anchor >= 0) this.row = anchor + 1;
     // rows younger than our message: everything after it, or anything the
     // baseline did not hold once the app has unmounted our own row
-    const replies = (anchor >= 0 ? rows.slice(anchor + 1) : rows).filter(r => !r.you && !this.baseline.has(key(r)));
+    // rows after our own message are new BY POSITION: comparing them with the baseline's texts hid a
+    // reply that repeated an earlier answer word for word (2026-12-01: the same two-line test sent
+    // twice, Pulse answered the same line twice, chat stalled for 150 s). The text filter is only
+    // for when our row is no longer mounted.
+    const replies = anchor >= 0
+      ? rows.slice(anchor + 1).filter(r => !r.you)
+      : rows.filter(r => !r.you && !this.baseline.has(key(r)));
     const reply = replies.at(-1);
 
     if (reply) {
