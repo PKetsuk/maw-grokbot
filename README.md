@@ -28,6 +28,14 @@ maw grokbot open <name>             switch conversation (prefix match)
 maw grokbot send <text...>          send one message to the active agent
 maw grokbot read [--limit N]        transcript of the active conversation
 maw grokbot chat <text...>          send, wait for the agent's reply, print it
+maw grokbot new <name> [--oracle] [--soul <text> | --soul-file <path>]
+                                    create a bot; --soul is sent as its first message
+                                    (the app has no instructions field); --oracle names it "<name> Oracle"
+maw grokbot rename <old> <new> [--oracle]
+                                    rename a bot through its details panel
+maw grokbot delete <name|id>... [--all] [--yes]
+                                    delete bots for good; dry run without --yes; the built-in
+                                    "Grok Bot" has no Delete and is skipped
                                     [--timeout S] default 180 · progress on stderr
 maw grokbot tui                    interactive chat: agents · transcript · composer
                                     (polls every 1.5s; tab pane · ↵ send/open · ctrl+c quit)
