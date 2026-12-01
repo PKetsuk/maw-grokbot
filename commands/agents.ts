@@ -10,6 +10,10 @@ export const meta: CommandMeta = {
 
 interface AgentRow { name?: unknown; active?: unknown }
 
+// With only the built-in "Grok Bot" agent left the app hides the roster, and activeAgentExpr
+// skips headers that read "Grok Bot" on purpose. The header chip at the top still names it.
+const defaultChipExpr = `[...document.querySelectorAll("*")].some(e => e.offsetParent && e.children.length === 0 && (e.textContent || "").trim() === "Grok Bot" && e.getBoundingClientRect().top < 90)`;
+
 export async function run(log: (s: string) => void, _args: string[]) {
   const cdp = await Cdp.connect();
   try {
@@ -22,7 +26,10 @@ export async function run(log: (s: string) => void, _args: string[]) {
     // the open conversation can be missing from the roster rows (or its row
     // flag wrong); the chat header is the source of truth — prepend it then
     const list = active && !names.includes(active) ? [active, ...names] : names;
-    if (!list.length) throw new Error("no agent rows found — Grok Bot UI changed?");
+    if (!list.length) {
+      if (await cdp.ev<boolean>(defaultChipExpr)) { log("● Grok Bot   (built-in agent only; the app hides the sidebar)"); return; }
+      throw new Error("no agent rows found — Grok Bot UI changed?");
+    }
     for (const name of list) log(`${name === active ? "●" : " "} ${name}`);
   } finally {
     cdp.close();

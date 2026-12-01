@@ -140,6 +140,13 @@ export class Cdp {
     await this.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   }
 
+  /** Trusted right click at viewport coordinates — opens the roster row's context menu. */
+  async rightClickAt(x: number, y: number): Promise<void> {
+    await this.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await this.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
+    await this.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+  }
+
   /** PNG screenshot of the current viewport, base64-encoded. */
   async shot(): Promise<string> {
     const raw = await this.call("Page.captureScreenshot", { format: "png" });
