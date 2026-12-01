@@ -72,7 +72,7 @@ export async function run(log: (s: string) => void, args: string[]) {
       if (!at) { log(`gone already: ${tag}`); continue; }
       await cdp.rightClickAt(at.x, at.y);
       const item = await waitFor(() => cdp.ev<Pt | null>(leafCenter("Delete", false)), 3000);
-      if (!item) { log(`no "Delete" in the menu, skipped: ${tag}`); await cdp.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); fail++; continue; }
+      if (!item) { log(`no "Delete" in the menu, skipped: ${tag}`); await cdp.press("Escape"); fail++; continue; }
       await cdp.clickAt(item.x, item.y);
       const confirm = await waitFor(() => cdp.ev<Pt | null>(leafCenter("Delete", true)), 4000);
       if (!confirm) { log(`confirm dialog did not open, skipped: ${tag}`); fail++; continue; }

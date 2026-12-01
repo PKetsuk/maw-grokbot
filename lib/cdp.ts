@@ -147,6 +147,24 @@ export class Cdp {
     await this.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
   }
 
+  /** Trusted key press (Input domain) — Enter, Escape, … */
+  async press(key: "Enter" | "Escape"): Promise<void> {
+    const code = key, vk = key === "Enter" ? 13 : 27;
+    await this.call("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk });
+    await this.call("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk });
+  }
+
+  /** Cmd+A in the focused field (the editing command, so it works in inputs and editors). */
+  async selectAll(): Promise<void> {
+    await this.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 4, windowsVirtualKeyCode: 65, commands: ["selectAll"] });
+    await this.call("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", modifiers: 4, windowsVirtualKeyCode: 65 });
+  }
+
+  /** Type text into the focused field as trusted input. */
+  async insertText(text: string): Promise<void> {
+    await this.call("Input.insertText", { text });
+  }
+
   /** PNG screenshot of the current viewport, base64-encoded. */
   async shot(): Promise<string> {
     const raw = await this.call("Page.captureScreenshot", { format: "png" });

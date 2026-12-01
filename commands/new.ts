@@ -10,11 +10,12 @@
  */
 import { Cdp } from "../lib/cdp";
 import { sendExpr } from "../lib/dom";
+import { flagValue, oracleName, positionals } from "../lib/names";
 import type { CommandMeta } from "../lib/command-types";
 
 export const meta: CommandMeta = {
   name: "new",
-  help: "new <name> [--soul <text> | --soul-file <path>]   create a bot, brief it with a first message",
+  help: "new <name> [--oracle] [--soul <text> | --soul-file <path>]   create a bot, brief it (--oracle: \"<name> Oracle\")",
 };
 
 interface Pt { x: number; y: number }
@@ -34,16 +35,12 @@ const CREATE = center("[role=dialog] button, button", '/^create$/i.test(e.innerT
 const ROW_NAMES = `[...document.querySelectorAll(".sand-agents-list__list [data-agent-id]")].map(b => (b.getAttribute("aria-label") || "").split(",")[0].trim())`;
 const headerHas = (name: string) => `[...document.querySelectorAll("*")].some(e => e.offsetParent && e.children.length === 0 && (e.textContent || "").trim() === ${JSON.stringify(name)} && e.getBoundingClientRect().top < 90)`;
 
-function argValue(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag); return i > 0 ? args[i + 1] : undefined;
-}
-
 export async function run(log: (s: string) => void, args: string[]) {
-  const flags = new Set(["--soul", "--soul-file"]);
-  const name = args.slice(1).find((a, i, all) => !a.startsWith("--") && !flags.has(all[i - 1] ?? ""));
-  if (!name) throw new Error('usage: maw grokbot new <name> [--soul "<text>" | --soul-file <path>]');
-  const soulFile = argValue(args, "--soul-file");
-  const soul = soulFile ? (await Bun.file(soulFile).text()).trim() : argValue(args, "--soul");
+  const raw = positionals(args, ["--soul", "--soul-file"])[0];
+  if (!raw) throw new Error('usage: maw grokbot new <name> [--oracle] [--soul "<text>" | --soul-file <path>]');
+  const name = args.includes("--oracle") ? oracleName(raw) : raw.trim();
+  const soulFile = flagValue(args, "--soul-file");
+  const soul = soulFile ? (await Bun.file(soulFile).text()).trim() : flagValue(args, "--soul");
   const cdp = await Cdp.connect();
   try {
     const before: string[] = await cdp.ev<string[]>(ROW_NAMES);
@@ -54,9 +51,8 @@ export async function run(log: (s: string) => void, args: string[]) {
     const input = await waitFor(() => cdp.ev<Pt | null>(NAME_IN), 4000);
     if (!input) throw new Error("create dialog did not open (no Bot name field)");
     await cdp.clickAt(input.x, input.y);
-    await cdp.call("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 4, windowsVirtualKeyCode: 65, commands: ["selectAll"] });
-    await cdp.call("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", modifiers: 4, windowsVirtualKeyCode: 65 });
-    await cdp.call("Input.insertText", { text: name });
+    await cdp.selectAll();
+    await cdp.insertText(name);
     const create = await waitFor(() => cdp.ev<Pt | null>(CREATE), 3000);
     if (!create) throw new Error("Create stayed disabled after typing the name");
     await cdp.clickAt(create.x, create.y);
