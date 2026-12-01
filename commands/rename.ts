@@ -26,7 +26,7 @@ const ROW = ".sand-agents-list__list [data-agent-id]";
 const nameOfId = (id: string) => `(() => { const b = document.querySelector(${JSON.stringify(ROW)} + '[data-agent-id=${JSON.stringify(id)}]'); return b ? (b.getAttribute("aria-label") || "").split(",")[0].trim() : null; })()`;
 const idOfName = (name: string) => `(() => { const b = [...document.querySelectorAll(${JSON.stringify(ROW)})].find(b => (b.getAttribute("aria-label") || "").split(",")[0].trim().toLowerCase() === ${JSON.stringify(name.toLowerCase())}); return b ? b.getAttribute("data-agent-id") : null; })()`;
 const btnCenter = (label: string) => `(() => { const b = [...document.querySelectorAll("button")].find(b => b.offsetParent && b.getAttribute("aria-label") === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`;
-const NAME_FIELD = `(() => { const e = [...document.querySelectorAll('input[aria-label="Bot name"]')].find(e => e.offsetParent && !e.closest("[role=dialog]")); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), value: e.value }; })()`;
+const NAME_FIELD = `(() => { const e = [...document.querySelectorAll('input[aria-label="Bot name"]')].find(e => e.offsetParent && !e.closest("[role=dialog],[aria-modal=true]")); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), value: e.value }; })()`;
 
 export async function run(log: (s: string) => void, args: string[]) {
   const [oldName, rawNew] = positionals(args, []);

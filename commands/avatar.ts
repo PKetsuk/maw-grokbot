@@ -33,7 +33,7 @@ const byLabel = (label: string) => at(`[...document.querySelectorAll('[aria-labe
 const EDITOR = `[...document.querySelectorAll('[aria-label="Avatar editor"]')].find(e => e.offsetParent)`;
 const inEditor = (text: string, leaf = false) => at(`(() => { const ed = ${EDITOR}; if (!ed) return null; return [...ed.querySelectorAll(${leaf ? '"*"' : '"button"'})].find(e => e.offsetParent && ${leaf ? "e.children.length === 0 &&" : ""} (e.innerText || "").trim() === ${JSON.stringify(text)}); })()`);
 const DROP_ZONE = at(`(() => { const ed = ${EDITOR}; return ed && [...ed.querySelectorAll("*")].find(e => e.offsetParent && e.children.length === 0 && /^Drag, drop/.test(e.innerText || "")); })()`);
-const NAME_VALUE = `(() => { const e = [...document.querySelectorAll('input[aria-label="Bot name"]')].find(e => e.offsetParent && !e.closest("[role=dialog]")); return e ? e.value : null; })()`;
+const NAME_VALUE = `(() => { const e = [...document.querySelectorAll('input[aria-label="Bot name"]')].find(e => e.offsetParent && !e.closest("[role=dialog],[aria-modal=true]")); return e ? e.value : null; })()`;
 
 export function pickShape(s: string | undefined): string | undefined {
   return s === undefined ? undefined : SHAPES.find(x => x === s.toLowerCase());
