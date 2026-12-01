@@ -8,6 +8,36 @@ Verified against Grok Bot 1.3.0 (Electron 43.8.9, "sand"): the app honors
 `--remote-debugging-port` even though its Node fuses (RunAsNode, `NODE_OPTIONS`,
 `--inspect`) are disabled and asar integrity is on.
 
+## Proof — every command run for real (Grok Bot 1.4.0, 2026-12-01)
+
+Every picture below is the real terminal output or the real app screen from one run. Nothing is mocked.
+The full walk-through is a 274-page book written from these captures.
+
+### One bot's whole life, by hand
+
+| command | real output | the app afterwards |
+|---|---|---|
+| `new … --soul-file` — create + brief with the soul (23.7 s) | ![](docs/proof/30-new.png) | ![](docs/proof/S1-new-calliope.png) |
+| `rename … --oracle` (16.4 s) | ![](docs/proof/32-rename.png) | ![](docs/proof/S2-renamed.png) |
+| `avatar <image>` — file dropped in, no OS dialog (27.5 s) | ![](docs/proof/33-avatar.png) | ![](docs/proof/S3-avatar.png) |
+| `chat` (reply in 6 s) | ![](docs/proof/34-chat.png) | ![](docs/proof/S4-chat.png) |
+| `avatar --shape heart --color Violet` (36.2 s) | ![](docs/proof/36-avatar-shape.png) | ![](docs/proof/S5-shape.png) |
+| `delete` dry run, then `--yes` (16.1 s) | ![](docs/proof/37-delete-dry.png) ![](docs/proof/38-delete-yes.png) | ![](docs/proof/39-agents-after.png) |
+
+### Claude Code and Codex run the same 8 steps by themselves
+
+| | real output |
+|---|---|
+| Claude Code (`claude -p`), Hermes — 8/8 in 114.8 s | ![](docs/proof/50-claude-life.png) |
+| Codex (`codex exec`), Thor — 8/8 in 142.5 s, 34,269 tokens | ![](docs/proof/52-codex-life.png) |
+
+### Checks
+
+| | real output |
+|---|---|
+| `bun test` — 67 pass, 0 fail | ![](docs/proof/09-tests.png) |
+| `maw grokbot --help` | ![](docs/proof/03-help.png) |
+
 ## Install
 
 ```
