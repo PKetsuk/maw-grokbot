@@ -16,6 +16,9 @@ const COMPOSER = ".ProseMirror.sand-prompt-field";
 const SEND_BTN = 'button[aria-label="Send message"]';
 const ROW = ".sand-transcript-row";
 
+/** A modal dialog: Grok Bot ≤1.3 used role=dialog, 1.4.0 uses aria-modal=true (2026-12-01). */
+export const MODAL_SEL = "[role=dialog],[aria-modal=true]";
+
 const ROSTER_ROW = ".sand-agents-list__list [data-agent-id]";
 /** active agent name from the chat header */
 export const activeAgentExpr = `(() => {
