@@ -11,6 +11,19 @@ const baseline = [bot("old answer one"), you("old question"), bot("old answer tw
 const long = "From Laris Labs Oracle: please check the status of the hub and tell me whether the index is current. ".repeat(6);
 
 describe("ReplyWatch", () => {
+  test("a reply that repeats an earlier answer word for word is still the reply (2026-12-01 stall)", () => {
+    const q = "Line A: multi-line test.\nLine B: reply with one line saying how many lines you received.";
+    const same = "ได้รับ 2 บรรทัดครับ (Line A และ Line B) — Pulse Oracle";
+    const before = [you(q), bot(same), you("In one line: which oracle are you?"), bot("ผมคือ Pulse Oracle")];
+    const w = new ReplyWatch(q, before, 150_000, T0);
+    w.tick(at(0), { rows: [...before], busy: false });
+    const after = [...before, you(q), bot(same)];
+    let st = w.tick(at(2), { rows: after, busy: false });
+    for (let s = 4; s <= 12 && st.kind !== "reply"; s += 2) st = w.tick(at(s), { rows: after, busy: false });
+    expect(st.kind).toBe("reply");
+    expect(st.kind === "reply" && st.text).toBe(same);
+  });
+
   test("finds the reply after the app unmounted older rows (the 17:17 miss)", () => {
     const w = new ReplyWatch(long, baseline, 240_000, T0);
     expect(w.tick(at(0), { rows: [...baseline], busy: null })).toEqual({ kind: "sending" });
