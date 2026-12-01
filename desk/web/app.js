@@ -149,14 +149,26 @@ function renderTranscript() {
     if (n.el.parentNode !== host || n.el.previousElementSibling !== prevEl) host.insertBefore(n.el, prevEl ? prevEl.nextSibling : host.firstChild);
     prevEl = n.el;
     prevWho = who;
+    if (n.shown === Infinity) paint(n); // whole messages never wait for a frame
   });
   kick();
 }
 
 /* streaming: reveal each target text at a pace that catches up with the app */
 let raf = 0;
+let rafGuard = 0;
 let lastTs = 0;
-function kick() { if (!raf) { lastTs = performance.now(); raf = requestAnimationFrame(frame); } }
+// A window that is hidden or behind another one gets no animation frames from WebKit.
+// The timer runs the same frame, so text is never left blank waiting for a paint.
+function schedule() {
+  raf = requestAnimationFrame(frame);
+  rafGuard = setTimeout(() => { if (raf) { cancelAnimationFrame(raf); frame(performance.now()); } }, 200);
+}
+function kick() {
+  if (raf) return;
+  lastTs = performance.now();
+  schedule();
+}
 
 function clampCut(text, n) {
   let c = Math.min(n, text.length);
@@ -180,6 +192,7 @@ function paint(n) {
 }
 function frame(ts) {
   raf = 0;
+  clearTimeout(rafGuard);
   const dt = Math.min(0.1, (ts - lastTs) / 1000);
   lastTs = ts;
   let active = false;
@@ -193,7 +206,7 @@ function frame(ts) {
   }
   followBottom();
   // one more frame while any caret still pulses on a busy last message is not needed: CSS animates it
-  if (active) raf = requestAnimationFrame(frame);
+  if (active) schedule();
 }
 
 /* scroll: follow the newest text unless the reader scrolled up */

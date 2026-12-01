@@ -19,6 +19,10 @@ const ROW = ".sand-transcript-row";
 const ROSTER_ROW = ".sand-agents-list__list [data-agent-id]";
 /** active agent name from the chat header */
 export const activeAgentExpr = `(() => {
+  // the app's own title is "Grok Bot" — but so is one agent. A header text that is a
+  // roster name is an agent, whatever it says; anything else called "Grok Bot" is the app.
+  const names = new Set([...document.querySelectorAll(${JSON.stringify(ROSTER_ROW)})]
+    .map(b => (b.getAttribute("aria-label") || b.textContent.trim()).split(",")[0].trim()));
   // the chat panel's own header: scope from the details button upward
   const panel = [...document.querySelectorAll("button")]
     .find(b => b.getAttribute("aria-label") === "View conversation details");
@@ -27,7 +31,7 @@ export const activeAgentExpr = `(() => {
     for (let i = 0; i < 4 && scope; i++) {
       for (const el of scope.querySelectorAll("h1,h2,h3,[class*=title],[class*=name]")) {
         const t = el.textContent.trim();
-        if (t && t.length <= 80 && !/grok bot/i.test(t)) return t;
+        if (t && t.length <= 80 && (names.has(t) || !/grok bot/i.test(t))) return t;
       }
       scope = scope.parentElement;
     }
