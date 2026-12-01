@@ -52,10 +52,16 @@ export async function run(log: (s: string) => void, args: string[]) {
   child.unref();
 
   if (await waitCdp(25, log)) {
-    // warm one connection so the first real command is fast
+    // CDP opens before the UI renders: the first `agents` right after a relaunch saw no rows
+    // (2026-12-01, update to 1.4.0). Wait for the composer before reporting ready.
     const cdp = await Cdp.connect();
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i++) {
+      ready = await cdp.ev<boolean>(`!!document.querySelector(".ProseMirror.sand-prompt-field")`).catch(() => false);
+      if (!ready) await new Promise(r => setTimeout(r, 500));
+    }
     cdp.close();
-    log(`✓ CDP open on ${cdpEndpoint()}`);
+    log(ready ? `✓ CDP open on ${cdpEndpoint()}, app ready` : `✓ CDP open on ${cdpEndpoint()} (UI still loading after 30 s)`);
   } else {
     throw new Error("app started but CDP did not open — is another instance holding the singleton lock?");
   }

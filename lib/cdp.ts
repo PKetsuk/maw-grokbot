@@ -165,6 +165,24 @@ export class Cdp {
     await this.call("Input.insertText", { text });
   }
 
+  /**
+   * Put files into an <input type=file> found by a page expression, without any OS dialog
+   * (DOM.setFileInputFiles fires the input's change event like a real pick).
+   */
+  async setFileInput(elementExpr: string, files: string[]): Promise<boolean> {
+    const raw = await this.call("Runtime.evaluate", { expression: elementExpr, returnByValue: false });
+    const objectId = isEvalResult(raw) ? (raw.result?.result as { objectId?: string } | undefined)?.objectId : undefined;
+    if (!objectId) return false;
+    await this.call("DOM.setFileInputFiles", { files, objectId });
+    return true;
+  }
+
+  /** Drop local files onto the page at (x, y), like dragging them from Finder (no OS dialog). */
+  async dropFiles(x: number, y: number, files: string[]): Promise<void> {
+    const data = { items: [], files, dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "drop"] as const) await this.call("Input.dispatchDragEvent", { type, x, y, data });
+  }
+
   /** PNG screenshot of the current viewport, base64-encoded. */
   async shot(): Promise<string> {
     const raw = await this.call("Page.captureScreenshot", { format: "png" });
