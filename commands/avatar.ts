@@ -35,6 +35,10 @@ const inEditor = (text: string, leaf = false) => at(`(() => { const ed = ${EDITO
 const DROP_ZONE = at(`(() => { const ed = ${EDITOR}; return ed && [...ed.querySelectorAll("*")].find(e => e.offsetParent && e.children.length === 0 && /^Drag, drop/.test(e.innerText || "")); })()`);
 const NAME_VALUE = `(() => { const e = [...document.querySelectorAll('input[aria-label="Bot name"]')].find(e => e.offsetParent && !e.closest("[role=dialog],[aria-modal=true]")); return e ? e.value : null; })()`;
 
+// what the roster row shows for this bot: an uploaded photo is sand-avatar://photo/…, a character is an inline SVG
+const rowAvatarSrc = (name: string) => `(() => { const b = [...document.querySelectorAll(".sand-agents-list__list [data-agent-id]")].find(b => (b.getAttribute("aria-label") || "").split(",")[0].trim().toLowerCase() === ${JSON.stringify(name.toLowerCase())}); const i = b && b.querySelector("img"); return i ? i.src : null; })()`;
+export const isPhoto = (src: string | null | undefined) => !!src && src.startsWith("sand-avatar://photo/");
+
 export function pickShape(s: string | undefined): string | undefined {
   return s === undefined ? undefined : SHAPES.find(x => x === s.toLowerCase());
 }
@@ -88,6 +92,18 @@ export async function run(log: (s: string) => void, args: string[]) {
       await cdp.clickAt(set.x, set.y);
       log(`avatar set: ${name} ← ${file}`);
     } else {
+      // an uploaded photo stays on top of the Bot tab's shape/colour (2026-12-01: Calliope kept its
+      // photo while the command said "heart Violet"), so clear it with Reset first
+      if (isPhoto(await cdp.ev<string | null>(rowAvatarSrc(name)))) {
+        const r = await cdp.ev<Pt | null>(inEditor("Reset"));
+        if (!r) throw new Error('the bot has a photo avatar and there is no "Reset" to clear it');
+        await cdp.clickAt(r.x, r.y);
+        await sleep(1200);
+        if (!(await cdp.ev<boolean>(`!!(${EDITOR})`))) {
+          const again = await waitFor(() => cdp.ev<Pt | null>(byLabel("Edit Bot avatar")), 3000);
+          if (again) { await cdp.clickAt(again.x, again.y); await sleep(800); }
+        }
+      }
       const tab = await cdp.ev<Pt | null>(inEditor("Bot"));
       if (tab) await cdp.clickAt(tab.x, tab.y);
       await sleep(400);
@@ -98,6 +114,8 @@ export async function run(log: (s: string) => void, args: string[]) {
         await cdp.clickAt(p.x, p.y);
         await sleep(400);
       }
+      await sleep(1200);
+      if (isPhoto(await cdp.ev<string | null>(rowAvatarSrc(name)))) throw new Error(`the photo avatar is still showing for "${name}" — shape/colour not applied`);
       log(`avatar: ${name} → ${[shape, color].filter(Boolean).join(" ")}`);
     }
     await sleep(800);
