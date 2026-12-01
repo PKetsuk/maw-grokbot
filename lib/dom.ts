@@ -95,7 +95,7 @@ export const sendExpr = (text: string) => `(async () => {
   const ed = document.querySelector(${JSON.stringify(COMPOSER)});
   if (!ed) return { sent: false, reason: "composer not found" };
   ed.focus();
-  // one insertText per line, a paragraph between: insertText alone drops "\n" in this editor,
+  // one insertText per line, a paragraph between: insertText alone drops line breaks in this editor,
   // and insertParagraph adds a line without sending (verified 2026-12-01)
   ${JSON.stringify(text.split(/\r?\n/))}.forEach((line, i) => {
     if (i > 0) document.execCommand("insertParagraph");
