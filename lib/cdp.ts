@@ -7,7 +7,7 @@
  * loopback; never navigate the page; drive the real UI (compose, click Send).
  *
  * Configure: GROKBOT_CDP_PORT (default 9222), GROKBOT_APP (default
- * /Applications/Grok Bot.app).
+ * /Applications/Grok Bot.app on macOS, /opt/Grok Bot on Linux).
  */
 
 export function cdpPort(): number {
@@ -16,8 +16,12 @@ export function cdpPort(): number {
 export function cdpEndpoint(): string {
   return `http://127.0.0.1:${cdpPort()}`;
 }
-export function appPath(): string {
-  return process.env.GROKBOT_APP ?? "/Applications/Grok Bot.app";
+export function appPath(platform: NodeJS.Platform = process.platform): string {
+  return process.env.GROKBOT_APP ?? (platform === "linux" ? "/opt/Grok Bot" : "/Applications/Grok Bot.app");
+}
+/** The executable inside the install: macOS bundle vs. the Linux package dir (.deb/.rpm → /opt/Grok Bot/grok-bot). */
+export function appBinary(platform: NodeJS.Platform = process.platform): string {
+  return platform === "linux" ? `${appPath(platform)}/grok-bot` : `${appPath(platform)}/Contents/MacOS/Grok Bot`;
 }
 
 export interface PageTarget { id: string; title: string; url: string; ws: string }
@@ -198,15 +202,29 @@ export class Cdp {
   }
 }
 
+/**
+ * Main process of the app in `ps -Ao pid=,args=` output. Electron helpers (zygote, renderer,
+ * gpu, utility — all carry `--type=`) share the main executable path on Linux, so skip them.
+ */
+export function findMainProcess(psOut: string, binary: string): { pid: number; cmd: string } | undefined {
+  for (const line of psOut.split("\n")) {
+    const m = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const cmd = m[2];
+    if (cmd !== binary && !cmd.startsWith(`${binary} `)) continue;
+    if (/\s--type=/.test(cmd)) continue;
+    return { pid: Number(m[1]), cmd };
+  }
+  return undefined;
+}
+
 /** app running? port flag present? (best effort, for `status`/`launch`) */
 export async function appProcess(): Promise<{ running: boolean; withCdpPort: boolean; pid?: number }> {
   try {
-    const out = Bun.spawnSync(["pgrep", "-f", `${appPath()}/Contents/MacOS/`], { stdout: "pipe" });
-    const pids = out.stdout.toString().split("\n").filter(Boolean).map(Number);
-    if (!pids.length) return { running: false, withCdpPort: false };
-    const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pids[0])], { stdout: "pipe" });
-    const cmd = ps.stdout.toString();
-    return { running: true, withCdpPort: cmd.includes(`--remote-debugging-port=${cdpPort()}`), pid: pids[0] };
+    const out = Bun.spawnSync(["ps", "-Ao", "pid=,args="], { stdout: "pipe" });
+    const main = findMainProcess(out.stdout.toString(), appBinary());
+    if (!main) return { running: false, withCdpPort: false };
+    return { running: true, withCdpPort: main.cmd.includes(`--remote-debugging-port=${cdpPort()}`), pid: main.pid };
   } catch {
     return { running: false, withCdpPort: false };
   }

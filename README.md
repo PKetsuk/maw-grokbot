@@ -1,7 +1,7 @@
 # maw grokbot
 
 Grok Bot desktop app from the terminal — a [maw-js](https://github.com/Soul-Brews-Studio/maw-js) plugin
-that sends text chat to Grok Bot agents by driving the real macOS app over its local
+that sends text chat to Grok Bot agents by driving the real desktop app (macOS or Linux) over its local
 CDP port. Loopback only; it never navigates the page and never touches credentials.
 
 Verified against Grok Bot 1.3.0 (Electron 43.8.9, "sand"): the app honors
@@ -69,7 +69,7 @@ maw grokbot delete <name|id>... [--all] [--yes]
                                     [--timeout S] default 180 · progress on stderr
 maw grokbot tui                    interactive chat: agents · transcript · composer
                                     (polls every 1.5s; tab pane · ↵ send/open · ctrl+c quit)
-maw grokbot desk                   native macOS window: the same, as an app (see below)
+maw grokbot desk                   native macOS window: the same, as an app (see below; Linux: `--no-window`)
                                     [--port N] default 4777 · [--no-window] serve only
 ```
 
@@ -122,11 +122,15 @@ then `reply ✓ in Ns` or `STALLED: no reply in Ns (last row: …)` after 180s.
 ## Environment
 
 - `GROKBOT_CDP_PORT` — CDP port (default `9222`)
-- `GROKBOT_APP` — app bundle path (default `/Applications/Grok Bot.app`)
+- `GROKBOT_APP` — app location: the `.app` bundle on macOS (default `/Applications/Grok Bot.app`),
+  the install directory on Linux (default `/opt/Grok Bot`, which contains the `grok-bot` executable)
 
 ## How it works
 
-`launch` spawns `/Applications/Grok Bot.app/Contents/MacOS/Grok Bot --remote-debugging-port=9222`.
+`launch` spawns the app executable with `--remote-debugging-port=9222`
+(macOS: `/Applications/Grok Bot.app/Contents/MacOS/Grok Bot`, Linux: `/opt/Grok Bot/grok-bot`).
+`launch --restart` quits a running instance first (macOS: `osascript`, Linux: `SIGTERM` to the main
+process — Electron helper processes are ignored).
 Everything else talks CDP to `127.0.0.1:9222`:
 
 - composer `div.tiptap.ProseMirror.sand-prompt-field` — text via `execCommand("insertText")`
