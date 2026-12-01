@@ -47,8 +47,10 @@ export async function run(log: (s: string) => void, args: string[]) {
   try {
     const before: string[] = await cdp.ev<string[]>(ROW_NAMES);
     if (before.includes(name)) { log(`exists already: ${name} (not creating a second one)`); return 1; }
-    const btn = await cdp.ev<Pt | null>(NEW_BTN);
-    if (!btn) throw new Error('no "New Bot" button visible');
+    // the header button and the sidebar "+" come and go with the window width and re-renders;
+    // one look was not enough (2026-12-01: "no New Bot button visible" with the "+" on screen)
+    const btn = await waitFor(() => cdp.ev<Pt | null>(NEW_BTN), 5000);
+    if (!btn) throw new Error('no "New Bot" button visible after 5 s');
     await cdp.clickAt(btn.x, btn.y);
     const input = await waitFor(() => cdp.ev<Pt | null>(NAME_IN), 4000);
     if (!input) throw new Error("create dialog did not open (no Bot name field)");
