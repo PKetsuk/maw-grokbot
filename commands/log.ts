@@ -1,6 +1,6 @@
 /** maw grokbot log — query the app's local chat cache directly (no CDP; works with the window closed). */
 import type { CommandMeta } from "../lib/command-types";
-import { dataDir, entryLine, loadChats, pickChat, stamp, type Chat } from "../lib/store";
+import { dataDir, entryLine, findChats, loadChats, stamp, type Chat } from "../lib/store";
 
 export const meta: CommandMeta = {
   name: "log",
@@ -34,9 +34,16 @@ export async function run(log: (s: string) => void, args: string[]): Promise<voi
   const all = loadChats();
   let chats: Chat[] = all;
   if (ref) {
-    const c = pickChat(all, ref);
-    if (!c) throw new Error(`no conversation matches "${ref}" — known: ${all.filter(x => x.inRoster).map(x => x.name).join(", ")}`);
-    chats = [c];
+    const found = findChats(all, ref);
+    if (!found.length) throw new Error(`no conversation matches "${ref}" — known: ${all.filter(x => x.inRoster).map(x => x.name).join(", ")}`);
+    if (found.length > 1) {
+      // two agents can share a name: never guess, show them and ask for an id
+      log(`"${ref}" matches ${found.length} conversations — pick one by id:`);
+      for (const x of found) log(`  ${x.id.slice(0, 8)}  ${x.name.padEnd(28)} ${stamp(x.lastMs)}  ${String(x.entries.length).padStart(4)} entries`);
+      log(`use: maw grokbot log ${found[0].id.slice(0, 8)}`);
+      return 2;
+    }
+    chats = found;
   }
 
   if (jsonl) {
