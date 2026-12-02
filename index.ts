@@ -8,6 +8,7 @@
  * `meta` (name, help — see lib/command-types.ts) and `run(log, args)`.
  * Adding a command is just adding a file.
  */
+import { withWindowLock } from "./lib/lock";
 import { Glob } from "bun";
 import type { CommandMeta, CommandRun, Log } from "./lib/command-types";
 
@@ -43,6 +44,8 @@ async function loadCommands(): Promise<CommandModule[]> {
   registryCache = modules;
   return modules;
 }
+
+const UI_COMMANDS = new Set(["open", "send", "chat", "new", "rename", "delete", "avatar", "launch"]);
 
 export default async function handler(ctx: { source?: string; args?: unknown; writer?: (s: string) => void }): Promise<{ ok: boolean; output: string; error?: string; exitCode: number }> {
   const out: string[] = [];
@@ -87,8 +90,12 @@ export default async function handler(ctx: { source?: string; args?: unknown; wr
   }
 
   try {
-    // a command that returns a number has already reported its own failure
-    const code = await mod.run(log, args);
+    // commands that click or type in the window take the window lock (lib/lock); broadcast takes it itself,
+    // only while it sends, so its parallel wait for replies does not block anyone
+    const drives = UI_COMMANDS.has(mod.meta.name);
+    const code = drives
+      ? await withWindowLock(`${mod.meta.name} ${args.slice(1, 3).join(" ").slice(0, 40)}`, () => mod.run(log, args))
+      : await mod.run(log, args);
     return typeof code === "number" ? done(code === 0, code) : done(true);
   } catch (e) {
     log(`error: ${e instanceof Error ? e.message : String(e)}`);
