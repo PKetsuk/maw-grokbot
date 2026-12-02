@@ -1,16 +1,18 @@
 /** maw grokbot chat <text...> — send, wait for the agent's reply, print it. */
 import { Cdp } from "../lib/cdp";
-import { readExpr, sendExpr } from "../lib/dom";
+import { activeAgentExpr, readExpr, sendExpr } from "../lib/dom";
 import type { CommandMeta } from "../lib/command-types";
 import { DEFAULT_TIMEOUT_S, ReplyWatch, WAIT_STEP_S, busyExpr, stageLine, unansweredBefore, type ReplyRow } from "../lib/reply";
 
 export const meta: CommandMeta = {
   name: "chat",
-  help: "chat <text...> [--timeout S] send, wait for the reply, print it (default 180s)",
+  help: "chat <text...> [--timeout S] [--to NAME] send, wait for the reply, print it (default 180s)",
   treeLines: [
     "chat <text...> [--timeout S]   send, wait for the reply, print it",
     "                              stderr: sent ✓ (row N) · waiting Ns… every 15s · reply ✓ in Ns,",
     "                              or STALLED: no reply in Ns (last row: …) with exit code 2",
+    "                              --to NAME: refuse to send unless NAME's conversation is open (exit 3)",
+    "                              window switched mid-wait: SWITCHED … with exit code 3, nothing printed",
   ],
 };
 
@@ -30,18 +32,29 @@ export async function run(log: (s: string) => void, args: string[]): Promise<voi
   const rest = args.slice(1);
   const drop = new Set<number>();
   rest.forEach((a, i) => {
-    if (a === "--timeout" || (i > 0 && rest[i - 1] === "--timeout")) drop.add(i);
+    if (a === "--timeout" || a === "--to" || (i > 0 && (rest[i - 1] === "--timeout" || rest[i - 1] === "--to"))) drop.add(i);
   });
   const text = rest.filter((_, i) => !drop.has(i)).join(" ").trim();
   const ti = args.indexOf("--timeout");
   const timeoutMs = (ti >= 0 && args[ti + 1] ? Number(args[ti + 1]) : DEFAULT_TIMEOUT_S) * 1000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout needs a positive number of seconds");
-  if (!text) throw new Error("usage: maw grokbot chat <text...> [--timeout S]");
+  const toi = args.indexOf("--to");
+  const want = toi >= 0 ? (args[toi + 1] ?? "").trim() : "";
+  if (toi >= 0 && !want) throw new Error("--to needs an agent name");
+  if (!text) throw new Error("usage: maw grokbot chat <text...> [--timeout S] [--to NAME]");
 
   const cdp = await Cdp.connect();
   // progress goes to stderr; stdout carries the reply alone
   const stage = (s: string) => console.error(s);
   try {
+    // the app can move to another conversation by itself (a bot posting a scheduled report) or by a click:
+    // pin the conversation we send to, and never read another one's rows as the reply
+    const agent = await cdp.ev<string | null>(activeAgentExpr);
+    if (want && !(agent ?? "").toLowerCase().startsWith(want.toLowerCase())) {
+      stage(`NOT SENT: open conversation is "${agent ?? "?"}", not "${want}" — run: maw grokbot open "${want}"`);
+      return 3;
+    }
+    stage(`to: ${agent ?? "?"}`);
     const baseline = toRows(await cdp.ev<unknown>(readExpr));
     const res = await cdp.ev<unknown>(sendExpr(text));
     if (typeof res !== "object" || res === null || (res as SendResult).sent !== true) {
@@ -55,6 +68,11 @@ export async function run(log: (s: string) => void, args: string[]): Promise<voi
     let announced = 0; // last multiple of WAIT_STEP_S reported as waiting
     for (let poll = 0; ; poll++) {
       if (poll > 0) await Bun.sleep(POLL_MS);
+      const now = await cdp.ev<string | null>(activeAgentExpr);
+      if (now !== agent) {
+        stage(`SWITCHED: window moved to "${now ?? "?"}" while waiting (sent to "${agent ?? "?"}") — reply not read; run: maw grokbot open "${agent ?? ""}" && maw grokbot read`);
+        return 3;
+      }
       const rows = toRows(await cdp.ev<unknown>(readExpr));
       const st = watch.tick(Date.now(), { rows, busy: await cdp.ev<boolean>(busyExpr) });
       if (st.kind === "sending") continue;
