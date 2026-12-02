@@ -1,0 +1,163 @@
+/**
+ * Direct read of the Grok Bot app's local chat cache — no CDP, no window, app may be closed.
+ *
+ * Mapped 2026-12-02 (Grok Bot 1.3/1.4, macOS): the app keeps one JSON file per conversation in
+ *   <data>/sand-client-persistence/<base32(key)>.blob
+ * key = sand.client.slice.account.<account>.transcript.replicas.<agent uuid>
+ *       sand.client.slice.account.<account>.roster.last-roster   (names, the agent's path on its VM)
+ * A replica is the app's copy; the agent's own store lives on its VM (roster path …/agents/<id>/store.db).
+ *
+ * Data dir: GROKBOT_DATA, else ~/Library/Application Support/Grok Bot (macOS) / ~/.config/Grok Bot (Linux).
+ */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export function dataDir(platform: NodeJS.Platform = process.platform): string {
+  if (process.env.GROKBOT_DATA) return process.env.GROKBOT_DATA;
+  return platform === "darwin"
+    ? join(homedir(), "Library", "Application Support", "Grok Bot")
+    : join(homedir(), ".config", "Grok Bot");
+}
+
+/** "<base32>.blob" → the slice key, or undefined when the name is not base32 */
+export function decodeKey(file: string): string | undefined {
+  if (!file.endsWith(".blob")) return undefined;
+  const s = file.slice(0, -5).toUpperCase();
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, val = 0;
+  const out: number[] = [];
+  for (const ch of s) {
+    const i = A.indexOf(ch);
+    if (i < 0) return undefined;
+    val = (val << 5) | i;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((val >> bits) & 0xff);
+    }
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(out));
+  } catch {
+    return undefined;
+  }
+}
+
+export interface Entry {
+  kind: string;
+  id?: string;
+  seq?: number | string;
+  timestampMs?: number | string;
+  role?: string;
+  content?: unknown;
+  message?: Record<string, unknown>;
+  event?: unknown;
+  file_name?: unknown;
+  [k: string]: unknown;
+}
+
+export interface Chat {
+  id: string;
+  name: string;          // roster name, or "(removed <id8>)"
+  inRoster: boolean;
+  entries: Entry[];
+  lastMs: number;
+  bytes: number;
+  vmPath?: string;       // the agent's own store on its VM (from the roster)
+}
+
+export interface Line { ms: number; who: "you" | "bot" | "event" | "file" | "call"; text: string }
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** One printable line per entry; undefined for entries with nothing to show. Never prints secret requests. */
+export function entryLine(e: Entry): Line | undefined {
+  const ms = Number(e.timestampMs ?? 0) || 0;
+  if (e.kind === "message") {
+    const text = str(e.content).trim();
+    return text ? { ms, who: e.role === "user" ? "you" : "bot", text } : undefined;
+  }
+  if (e.kind === "send-message" && e.message) {
+    const m = e.message;
+    if (m.secretRequest !== undefined) return { ms, who: "bot", text: "[secret request]" };
+    const text = str(m.content).trim();
+    if (text) return { ms, who: "bot", text };
+    if (m.file_name !== undefined) return { ms, who: "bot", text: `[file ${str(m.file_name)}]` };
+    if (m.widget !== undefined) return { ms, who: "bot", text: "[widget]" };
+    if (m.ask !== undefined) return { ms, who: "bot", text: "[question card]" };
+    return undefined;
+  }
+  if (e.kind === "user-attachment") return { ms, who: "file", text: `[attachment ${str(e.file_name)}]` };
+  if (e.kind === "voice-call") return { ms, who: "call", text: "[voice call]" };
+  if (e.kind === "event") return { ms, who: "event", text: String(e.event ?? "").slice(0, 160) };
+  return undefined;
+}
+
+interface RosterRow { id?: unknown; name?: unknown; path?: unknown }
+
+export function loadChats(dir = dataDir()): Chat[] {
+  const p = join(dir, "sand-client-persistence");
+  let files: string[];
+  try {
+    files = readdirSync(p);
+  } catch {
+    throw new Error(`no Grok Bot data at ${p} — set GROKBOT_DATA to the app's data folder`);
+  }
+  const keys = new Map<string, string>();
+  for (const f of files) {
+    const k = decodeKey(f);
+    if (k) keys.set(k, join(p, f));
+  }
+  const roster = new Map<string, { name: string; path?: string }>();
+  for (const [k, f] of keys) {
+    if (!k.endsWith(".roster.last-roster")) continue;
+    try {
+      const rows = (JSON.parse(readFileSync(f, "utf8"))?.value?.rows ?? []) as RosterRow[];
+      for (const r of rows) {
+        if (typeof r.id === "string" && typeof r.name === "string") {
+          roster.set(r.id, { name: r.name, path: typeof r.path === "string" ? r.path : undefined });
+        }
+      }
+    } catch { /* a half-written roster: names fall back to ids */ }
+  }
+  const chats: Chat[] = [];
+  for (const [k, f] of keys) {
+    const at = k.indexOf(".transcript.replicas.");
+    if (at < 0) continue;
+    const id = k.slice(at + ".transcript.replicas.".length);
+    let entries: Entry[] = [];
+    try {
+      const v = JSON.parse(readFileSync(f, "utf8"))?.value?.entries;
+      if (Array.isArray(v)) entries = v.filter((e): e is Entry => typeof e === "object" && e !== null && typeof e.kind === "string");
+    } catch { continue; }
+    entries.sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
+    const r = roster.get(id);
+    chats.push({
+      id,
+      name: r?.name ?? `(removed ${id.slice(0, 8)})`,
+      inRoster: !!r,
+      entries,
+      lastMs: entries.reduce((m, e) => Math.max(m, Number(e.timestampMs ?? 0) || 0), 0),
+      bytes: statSync(f).size,
+      vmPath: r?.path,
+    });
+  }
+  return chats.sort((a, b) => b.lastMs - a.lastMs);
+}
+
+/** exact name or id first, then a unique case-insensitive name prefix */
+export function pickChat(chats: Chat[], ref: string): Chat | undefined {
+  const r = ref.toLowerCase();
+  const exact = chats.find(c => c.id === ref || c.id.startsWith(ref) && ref.length >= 8 || c.name.toLowerCase() === r);
+  if (exact) return exact;
+  const pre = chats.filter(c => c.name.toLowerCase().startsWith(r));
+  return pre.length === 1 ? pre[0] : undefined;
+}
+
+export function stamp(ms: number): string {
+  if (!ms) return "--";
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
