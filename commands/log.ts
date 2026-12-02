@@ -1,6 +1,6 @@
 /** maw grokbot log — query the app's local chat cache directly (no CDP; works with the window closed). */
 import type { CommandMeta } from "../lib/command-types";
-import { dataDir, entryLine, findChats, loadChats, stamp, type Chat } from "../lib/store";
+import { chatStats, dataDir, entryLine, findChats, kfmt, loadChats, stamp, weeklyUsage, type Chat } from "../lib/store";
 
 export const meta: CommandMeta = {
   name: "log",
@@ -67,10 +67,18 @@ export async function run(log: (s: string) => void, args: string[]): Promise<voi
   }
 
   if (!ref) {
-    log(`${dataDir()}/sand-client-persistence — ${all.length} conversations`);
-    for (const c of all) {
-      log(`${stamp(c.lastMs)}  ${String(c.entries.length).padStart(4)} entries  ${String(Math.round(c.bytes / 1024)).padStart(4)}K  ${c.id.slice(0, 8)}  ${c.name}`);
+    // time · name · messages · entries · ~tokens · session id   (Nat 2026-12-02)
+    const rows = all.map(c => ({ c, ...chatStats(c) }));
+    const w = Math.min(30, Math.max(4, ...rows.map(r => r.c.name.length)));
+    log(`${"time".padEnd(16)}  ${"name".padEnd(w)}  ${"msgs".padStart(5)}  ${"entries".padStart(7)}  ${"~tokens".padStart(7)}  session`);
+    for (const r of rows) {
+      log(`${stamp(r.c.lastMs)}  ${r.c.name.slice(0, w).padEnd(w)}  ${String(r.msgs).padStart(5)}  ${String(r.c.entries.length).padStart(7)}  ${kfmt(r.tokens).padStart(7)}  ${r.c.id.slice(0, 8)}`);
     }
+    const tm = rows.reduce((a, r) => a + r.msgs, 0), te = rows.reduce((a, r) => a + r.c.entries.length, 0), tt = rows.reduce((a, r) => a + r.tokens, 0);
+    log(`${"".padEnd(16)}  ${`${rows.length} conversations`.padEnd(w)}  ${String(tm).padStart(5)}  ${String(te).padStart(7)}  ${kfmt(tt).padStart(7)}`);
+    const u = weeklyUsage();
+    console.error(`~tokens = estimate from the text (the app keeps no token counts)${u ? ` · weekly usage ${u.percent.toFixed(1)}% of ${u.plan}, resets ${stamp(u.resetMs)} (read ${stamp(u.readMs)})` : ""}`);
+    console.error(`data: ${dataDir()}/sand-client-persistence · times update when a chat is opened in the app`);
     return;
   }
 
