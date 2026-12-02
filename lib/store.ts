@@ -229,3 +229,46 @@ export function stamp(ms: number): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/**
+ * Estimated tokens of a text. The app stores no per-message token counts (checked 2026-12-02), so this is
+ * an estimate: ASCII chars / 4 + other chars (Thai, emoji) / 1.6. Against o200k on 722 real entries:
+ * total +5%, per conversation -16% … +26%. Always shown with "~".
+ */
+export function estTokens(text: string): number {
+  let a = 0, o = 0;
+  for (const ch of text) (ch.charCodeAt(0) < 128 ? a++ : o++);
+  return a / 4 + o / 1.6;
+}
+
+/** messages (you + bot lines) and estimated tokens of one conversation */
+export function chatStats(c: Chat): { msgs: number; tokens: number } {
+  let msgs = 0, tokens = 0;
+  for (const e of c.entries) {
+    const l = entryLine(e);
+    if (!l || (l.who !== "you" && l.who !== "bot")) continue;
+    msgs++;
+    tokens += estTokens(l.text);
+  }
+  return { msgs, tokens: Math.round(tokens) };
+}
+
+/** the app's own weekly usage reading (the only real usage number on disk), or undefined */
+export function weeklyUsage(dir = dataDir()): { percent: number; plan: string; resetMs: number; readMs: number } | undefined {
+  const p = join(dir, "sand-client-persistence");
+  try {
+    for (const f of readdirSync(p)) {
+      const k = decodeKey(f);
+      if (!k?.endsWith(".weekly-usage.cache")) continue;
+      const v = JSON.parse(readFileSync(join(p, f), "utf8"))?.value;
+      const u = v?.reading?.usage;
+      if (typeof u?.percentUsed !== "number") return undefined;
+      return { percent: u.percentUsed, plan: String(u.unifiedPlanName ?? u.grokPlanLabel ?? "?"), resetMs: Number(u.nextResetMs ?? 0), readMs: Number(v.reading.readAtMs ?? 0) };
+    }
+  } catch { /* no data */ }
+  return undefined;
+}
+
+export function kfmt(n: number): string {
+  return n >= 10_000 ? `${(n / 1000).toFixed(0)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
