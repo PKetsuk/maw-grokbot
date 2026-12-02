@@ -59,7 +59,7 @@ export interface Entry {
 
 export interface Chat {
   id: string;
-  name: string;          // roster name, or "(removed <id8>)"
+  name: string;          // roster name; removed agents: "<last name> (removed)" or "(removed <id8>)"
   inRoster: boolean;
   entries: Entry[];
   lastMs: number;
@@ -135,7 +135,7 @@ export function loadChats(dir = dataDir()): Chat[] {
     const r = roster.get(id);
     chats.push({
       id,
-      name: r?.name ?? `(removed ${id.slice(0, 8)})`,
+      name: r?.name ?? removedName(id, entries),
       inRoster: !!r,
       entries,
       lastMs: entries.reduce((m, e) => Math.max(m, Number(e.timestampMs ?? 0) || 0), 0),
@@ -146,13 +146,81 @@ export function loadChats(dir = dataDir()): Chat[] {
   return chats.sort((a, b) => b.lastMs - a.lastMs);
 }
 
-/** exact name or id first, then a unique case-insensitive name prefix */
+/** The agent's newest name from its own `name-changed` events (how a removed agent keeps its name). */
+export function lastName(entries: Entry[]): string | undefined {
+  let name: string | undefined;
+  for (const e of entries) {
+    if (e.kind !== "event") continue;
+    let ev: unknown = e.event;
+    if (typeof ev === "string") {
+      const raw: string = ev;
+      try { ev = JSON.parse(raw); } catch {
+        const m = /['"]type['"]:\s*['"]name-changed['"].*['"]to['"]:\s*['"]([^'"]+)['"]/.exec(raw);
+        if (m) name = m[1];
+        continue;
+      }
+    }
+    if (ev && typeof ev === "object" && (ev as { type?: unknown }).type === "name-changed") {
+      const to = (ev as { to?: unknown }).to;
+      if (typeof to === "string" && to.trim()) name = to.trim();
+    }
+  }
+  return name;
+}
+
+/**
+ * A name for a conversation whose agent left the roster, best evidence first:
+ *   the agent's own name-changed event                    → "Tradbot (removed)"
+ *   the first lines: template setup "Hi <Name>. Please…", a briefing "You are <Name> —",
+ *   the bot's "I'm <Name>" / "ผม <Name> เอง"            → "Thor? (removed)"   (? = read from text, a guess)
+ *   nothing                                               → "(removed <id8>)"
+ */
+export function removedName(id: string, entries: Entry[]): string {
+  const sure = lastName(entries);
+  if (sure) return `${sure} (removed)`;
+  const guess = guessName(entries);
+  return guess ? `${guess}? (removed)` : `(removed ${id.slice(0, 8)})`;
+}
+
+const NAME = "([A-Z][\\w'.-]*(?: [A-Z][\\w'.-]*){0,3})";
+const GUESS: RegExp[] = [
+  new RegExp(`^Hi ${NAME}\\. Please`),
+  new RegExp(`^You are ${NAME} [—-]`),
+  new RegExp(`\\bI'm ${NAME}(?:\\b| [—-])`),
+  /ผม ([A-Za-z][\w'.-]*(?: [A-Z][\w'.-]*){0,3}) เอง/,
+];
+
+export function guessName(entries: Entry[]): string | undefined {
+  const lines = entries.slice(0, 6).map(entryLine).filter((l): l is Line => !!l && (l.who === "you" || l.who === "bot"));
+  for (const re of GUESS) {
+    for (const l of lines) {
+      const m = re.exec(l.text);
+      if (m && m[1].length <= 30 && !/^(Nat|Grok|Claude|Codex)$/.test(m[1])) return m[1];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Every conversation a ref names: an id or an id prefix of 8+ characters; else every exact name
+ * (case-insensitive; a removed agent also by its old name); else every name prefix.
+ * More than one = the caller must ask for an id — two agents can share a name.
+ */
+export function findChats(chats: Chat[], ref: string): Chat[] {
+  const r = ref.trim().toLowerCase();
+  if (!r) return [];
+  const byId = chats.filter(c => c.id === ref || (ref.length >= 8 && c.id.startsWith(ref)));
+  if (byId.length) return byId;
+  const base = (c: Chat) => c.name.toLowerCase().replace(/\?? \(removed\)$/, "");
+  const exact = chats.filter(c => c.name.toLowerCase() === r || base(c) === r);
+  if (exact.length) return exact;
+  return chats.filter(c => c.name.toLowerCase().startsWith(r));
+}
+
+/** the one conversation a ref names, or undefined when none or several match */
 export function pickChat(chats: Chat[], ref: string): Chat | undefined {
-  const r = ref.toLowerCase();
-  const exact = chats.find(c => c.id === ref || c.id.startsWith(ref) && ref.length >= 8 || c.name.toLowerCase() === r);
-  if (exact) return exact;
-  const pre = chats.filter(c => c.name.toLowerCase().startsWith(r));
-  return pre.length === 1 ? pre[0] : undefined;
+  const m = findChats(chats, ref);
+  return m.length === 1 ? m[0] : undefined;
 }
 
 export function stamp(ms: number): string {

@@ -9,7 +9,7 @@
  * Lines are in seq order, so a later export only appends: relic-scan reads a grown file from where it stopped.
  * A file is rewritten only when its bytes changed. Secret requests are never written.
  */
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CommandMeta } from "../lib/command-types";
@@ -46,8 +46,17 @@ export async function run(log: (s: string) => void, args: string[]): Promise<voi
   const out = oi >= 0 && args[oi + 1] ? args[oi + 1] : join(homedir(), ".grokbot", "sessions");
   const dry = args.includes("--dry");
   let wrote = 0, same = 0, lines = 0;
+  // a conversation stays in the folder it was first written to: a renamed agent must not become a
+  // second copy (same session id twice in relic5) — found 2026-12-02 when an agent was renamed
+  const placed = new Map<string, string>();
+  if (existsSync(out)) {
+    for (const d of readdirSync(out, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      for (const f of readdirSync(join(out, d.name))) if (f.endsWith(".jsonl")) placed.set(f.slice(0, -6), join(out, d.name));
+    }
+  }
   for (const c of loadChats()) {
-    const dir = join(out, c.inRoster ? slug(c.name) : "removed");
+    const dir = placed.get(c.id) ?? join(out, c.inRoster ? slug(c.name) : "removed");
     const file = join(dir, `${c.id}.jsonl`);
     const text = transcript(c);
     lines += text.split("\n").length - 1;
@@ -58,5 +67,5 @@ export async function run(log: (s: string) => void, args: string[]): Promise<voi
     writeFileSync(file, text, { mode: 0o600 });
   }
   log(`${dry ? "dry: " : ""}${wrote} written · ${same} unchanged · ${lines} lines → ${out}`);
-  if (!dry && wrote) log("index it: relic5 import   (relic-scan sees ~/.grokbot as the grokbot engine)");
+  if (!dry && wrote) log("index it: relic5 import   (on the m5 hub: relic5-m5-cycle) — relic-scan reads ~/.grokbot as engine grokbot");
 }
