@@ -142,3 +142,17 @@ export const draftExpr = `(() => {
   const ed = document.querySelector(${JSON.stringify(COMPOSER)});
   return ed ? ed.textContent.trim() : null;
 })()`;
+
+/**
+ * Every sidebar row as { id, name, state, preview } — read-only, works for agents that are not open.
+ * aria-label is "<name>[, <state>]" (state seen 2026-12-02: "Working", "Unread activity");
+ * the row text is the name followed by the newest message, or "Draft: …" when the composer holds text.
+ */
+export const rosterStateExpr = `(() => [...document.querySelectorAll(${JSON.stringify(ROSTER_ROW)})].map(b => {
+  const label = b.getAttribute("aria-label") || "";
+  const i = label.indexOf(",");
+  const name = (i >= 0 ? label.slice(0, i) : label).trim();
+  const text = (b.textContent || "").trim();
+  return { id: b.getAttribute("data-agent-id") || "", name, state: i >= 0 ? label.slice(i + 1).trim() : "",
+    preview: text.startsWith(name) ? text.slice(name.length).trim() : text };
+}))()`;
